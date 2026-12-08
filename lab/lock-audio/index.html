@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>鎖屏聲音測試</title>
+<meta name="claude:search" content="手機鎖屏聲音測試頁。用三種網頁播放方式播放程式產生的溪水聲與蟲鳴，讓使用者鎖螢幕或切換 App 後回來，自動量測聲音是否持續播放，並記錄結果。深綠夜色介面，附一張可移動座位的溪邊俯視圖。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet">
+<style>
+/* VOICE 安靜、實用，像山屋牆上的手寫測試表
+   IDEA 一張溪邊的俯視圖，你坐的位置就是聲音的位置
+   PICTURE 溪流、樹叢與「你」的座位點，可左右移動
+   COLOUR 夜裡的苔綠為底，溪水青綠為重點，警示用磚紅
+   TYPE Noto Serif TC 標題，Noto Sans TC 內文 */
+:root{color-scheme:light dark;--bg:light-dark(#eef2ec,#0f1c18);--ink:light-dark(#14231e,#e3ece6);--mute:light-dark(#52645c,#9fb3a9);--card:light-dark(#ffffff,#162822);--line:light-dark(#cdd9d2,#2a3f37);--acc:light-dark(#1f7f74,#6fd0c2);--acc-ink:light-dark(#ffffff,#0f1c18);--warn:light-dark(#a6412a,#f0a08a);--ok:light-dark(#2d7a3e,#8fd49c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:760px;margin:0 auto;padding:clamp(20px,4vw,40px) max(5vw,16px) 64px}
+h1{font:700 clamp(30px,6vw,44px)/1.1 "Noto Serif TC",serif;margin:0 0 8px;text-wrap:balance}
+h2{font-size:19px;margin:32px 0 10px}
+p{margin:6px 0}.mute{color:var(--mute);font-size:14px}
+button{font:inherit;font-size:16px;min-height:44px;padding:8px 16px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.pri{background:var(--acc);color:var(--acc-ink);border-color:var(--acc);font-weight:700}
+button:disabled{opacity:.45;cursor:default}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.fig{position:relative;height:190px;border-radius:18px;overflow:hidden;background:light-dark(#dfe9e2,#122520);border:1px solid var(--line)}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.seat{display:flex;gap:12px;align-items:center;margin-top:10px}
+.seat input{flex:1;height:44px;accent-color:var(--acc)}
+.status{margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:15px}
+.status b{color:var(--acc)}
+</style>
+<h1>鎖屏聲音測試</h1>
+<p class="mute">按開始，聽到溪水聲後鎖螢幕，過一陣子再回來，看聲音有沒有一路撐住。聲音是這個頁面自己用程式產生的，不需要網路下載音檔。</p>
+<div class="fig" aria-label="溪邊俯視圖：左邊是溪流，右邊是蟲鳴的樹叢，中間的點是你坐的位置">
+<svg viewBox="0 0 360 190" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<defs><linearGradient id="w" x1="0" x2="1"><stop offset="0" stop-color="#2f8f86"/><stop offset="1" stop-color="#7fd6cb"/></linearGradient></defs>
+<path d="M-10 0 C60 40 10 90 58 130 S40 190 30 200 L-10 200Z" fill="url(#w)" opacity=".85"/>
+<path d="M14 30 q10 6 20 0 M8 90 q10 6 20 0 M22 150 q10 6 20 0" stroke="#d8f5f1" stroke-width="2" fill="none" opacity=".7"/>
+<g fill="#2f5a3a"><circle cx="318" cy="60" r="26"/><circle cx="342" cy="84" r="22"/><circle cx="300" cy="92" r="18"/></g>
+<g fill="#3f7a4c"><circle cx="312" cy="54" r="12"/><circle cx="338" cy="76" r="10"/></g>
+<text x="70" y="178" font-size="12" fill="currentColor" opacity=".7">溪流</text>
+<text x="300" y="134" font-size="12" fill="currentColor" opacity=".7">蟲鳴</text>
+<g id="me"><circle r="16" fill="var(--acc)" opacity=".25"/><circle r="7" fill="var(--acc)"/><text y="-22" font-size="12" text-anchor="middle" fill="currentColor">你</text></g>
+</svg>
+</div>
+<div class="seat"><span class="mute">靠溪</span><input id="pos" type="range" min="0" max="100" value="45" aria-label="你坐的位置"><span class="mute">靠樹叢</span></div>
+<p class="mute">只有 B 和 C 會跟著座位改變左右聲道和遠近，戴耳機最明顯。</p>
+<div class="status" id="status">準備聲音中…</div>
+
+<style>
+.modes{display:grid;gap:10px}
+.mode{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:14px;border-radius:14px;background:var(--card);border:1px solid var(--line)}
+.mode.on{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset}
+.mode h3{margin:0;font-size:17px}.mode p{font-size:14px;color:var(--mute)}
+.opt{display:flex;gap:10px;align-items:flex-start;margin:12px 0;font-size:15px}
+.opt input{width:22px;height:22px;margin-top:2px;accent-color:var(--acc)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+</style>
+<h2>選一種播放方式</h2>
+<label class="opt"><input type="checkbox" id="sess"><span>把音訊類型設成「播放」（Safari 的 audioSession）。<span class="mute" id="sessNote"></span></span></label>
+<div class="modes" id="modes"></div>
+<div class="bar"><button id="stop" disabled>停止</button><button id="resume" hidden>恢復播放</button></div>
+
+<style>
+.res{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+.res th,.res td{text-align:start;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.res td.n{text-align:end;white-space:nowrap}
+.v-ok{color:var(--ok);font-weight:700}.v-bad{color:var(--warn);font-weight:700}
+.ear{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.ear button{min-height:36px;padding:4px 10px;font-size:14px}
+.ear button.sel{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+#log{font:13px/1.5 ui-monospace,Menlo,monospace;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;max-height:220px;overflow:auto;white-space:pre-wrap}
+#copyBox{width:100%;min-height:120px;font:13px ui-monospace,Menlo,monospace;margin-top:8px}
+ol{padding-inline-start:22px}li{margin:6px 0}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--mute)}}
+</style>
+<h2>結果</h2>
+<p class="mute">離開畫面超過 5 秒才會自動記一筆。自動量測看的是「播放進度有沒有往前走」，但靜音開關可能讓進度在走、你卻聽不到，所以每筆都請再按一下你耳朵聽到的結果。</p>
+<table class="res stack"><thead><tr><th>方式</th><th>音訊類型</th><th>離開</th><th>進度</th><th>自動判斷</th><th>你聽到的</th></tr></thead><tbody id="rows"><tr><td colspan="6" class="mute">還沒有結果。</td></tr></tbody></table>
+<div class="bar"><button id="copy">複製結果</button></div>
+<textarea id="copyBox" hidden readonly></textarea>
+
+<h2>測試步驟</h2>
+<ol>
+<li>先記下 iPhone 的靜音模式是開還是關，音量調到聽得到。</li>
+<li>選 A、B、C 其中一種按「開始」，聽到溪水聲之後，按側邊鍵鎖螢幕。</li>
+<li>等 30 秒到 1 分鐘，注意聽聲音有沒有斷掉。</li>
+<li>解鎖回到這一頁，看自動判斷，再按你耳朵聽到的結果。</li>
+<li>三種方式各測一次。上面「播放」選項能勾的話，勾和不勾各測一次。</li>
+<li>有空的話，再試一次「切到別的 App（例如 LINE）」而不是鎖屏。</li>
+<li>按「複製結果」，貼回對話給我。</li>
+</ol>
+
+<h2>環境</h2>
+<div id="env" class="mute"></div>
+<h2>事件紀錄</h2>
+<div id="log" aria-live="polite"></div>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const SR=22050;
+const MODES=[
+ {id:'A',name:'A　標準 audio 元素',desc:'最傳統的播放方式，像播一首歌。不能做位置混音。'},
+ {id:'B',name:'B　Web Audio 直接輸出',desc:'未來「位置決定聲音」要用的方式，聲音跟著座位改變。'},
+ {id:'C',name:'C　Web Audio 混好再交給 audio 元素',desc:'一樣有位置混音，但最後由 audio 元素播出，看能不能兼顧兩邊。'}
+];
+let streamBuf=null,cricketBuf=null,wavURL=null;
+let ctx=null,el=null,panS=null,panC=null,mode=null,startAt=0,hid=null,timer=null;
+const results=[];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hhmmss=()=>{const d=new Date();return [d.getHours(),d.getMinutes(),d.getSeconds()].map(n=>String(n).padStart(2,'0')).join(':')};
+function log(t){const L=$('#log');L.textContent=hhmmss()+'  '+t+'\n'+L.textContent}
+function setStatus(h){$('#status').innerHTML=h}
+
+/* ---------- 產生聲音 ---------- */
+function makeStream(sec){
+ const N=sec*SR,F=SR*2,out=new Float32Array(N+F);
+ let b=0,prev=0,lp=0;
+ for(let i=0;i<N+F;i++){
+  const w=Math.random()*2-1;
+  b=(b+0.02*w)/1.02;
+  const hp=w-prev;prev=w;
+  lp+=0.25*(hp-lp);
+  const t=i/SR,m=0.55+0.25*Math.sin(t*0.7)+0.2*Math.sin(t*2.3+1);
+  out[i]=b*3.2+lp*0.18*m;
+ }
+ for(let k=0;k<sec*3;k++){
+  const at=Math.floor(Math.random()*(N+F-SR*0.05)),f0=500+Math.random()*900,len=Math.floor(SR*0.04),a=0.08+Math.random()*0.1;
+  let ph=0;for(let j=0;j<len;j++){const f=f0*(1+j/len*0.8);ph+=2*Math.PI*f/SR;out[at+j]+=Math.sin(ph)*a*Math.exp(-j/len*5)}
+ }
+ for(let i=0;i<F;i++){const x=i/F;out[i]=out[i]*x+out[N+i]*(1-x)}
+ return norm(out.subarray(0,N),0.7);
+}
+function makeCricket(sec){
+ const N=sec*SR,out=new Float32Array(N);
+ for(let p=0;p<sec*2;p++){
+  if(p%4===3)continue;
+  for(let k=0;k<3;k++){
+   const at=Math.floor((p*0.5+k*0.032)*SR),len=Math.floor(SR*0.016);
+   for(let j=0;j<len&&at+j<N;j++){out[at+j]+=Math.sin(2*Math.PI*4600*j/SR)*Math.sin(Math.PI*j/len)}
+  }
+ }
+ return norm(out,0.35);
+}
+function norm(a,peak){let m=0;for(const v of a)m=Math.max(m,Math.abs(v));const g=m?peak/m:1;for(let i=0;i<a.length;i++)a[i]*=g;return a}
+function wav(samples){
+ const buf=new ArrayBuffer(44+samples.length*2),v=new DataView(buf);
+ const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+ w(0,'RIFF');v.setUint32(4,36+samples.length*2,true);w(8,'WAVE');w(12,'fmt ');
+ v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,SR,true);v.setUint32(28,SR*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);
+ w(36,'data');v.setUint32(40,samples.length*2,true);
+ for(let i=0;i<samples.length;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,samples[i]))*32767,true);
+ return URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));
+}
+
+/* ---------- 座位與位置混音 ---------- */
+const seatX=()=>(+$('#pos').value/100)*24-12;
+function drawSeat(){const x=seatX();$('#me').setAttribute('transform',`translate(${180+x*12.5},110)`);applySeat()}
+function setPos(p,x,y,z){if(p.positionX){p.positionX.value=x;p.positionY.value=y;p.positionZ.value=z}else p.setPosition(x,y,z)}
+function applySeat(){if(!ctx)return;const l=ctx.listener,x=seatX();if(l.positionX){l.positionX.value=x;l.positionY.value=0;l.positionZ.value=0}else l.setPosition(x,0,0)}
+function panner(){const p=ctx.createPanner();p.panningModel='HRTF';p.distanceModel='inverse';p.refDistance=2;p.rolloffFactor=1.2;return p}
+function loopSrc(data,dest){const ab=ctx.createBuffer(1,data.length,SR);ab.copyToChannel(data,0);const s=ctx.createBufferSource();s.buffer=ab;s.loop=true;s.connect(dest);s.start();return s}
+
+/* ---------- 開始 / 停止 ---------- */
+function applySession(){
+ if(!('audioSession' in navigator))return 'auto（不支援）';
+ const t=$('#sess').checked?'playback':'auto';
+ try{navigator.audioSession.type=t}catch(e){log('audioSession 設定失敗：'+e.message)}
+ return t;
+}
+function mediaSession(title){
+ if(!('mediaSession' in navigator))return;
+ try{
+  navigator.mediaSession.metadata=new MediaMetadata({title,artist:'鎖屏聲音測試'});
+  navigator.mediaSession.setActionHandler('play',()=>{resumeAll();log('鎖屏控制：播放')});
+  navigator.mediaSession.setActionHandler('pause',()=>{if(el)el.pause();if(ctx)ctx.suspend();log('鎖屏控制：暫停')});
+ }catch(e){}
+}
+function start(id){
+ stop(true);
+ const sess=applySession();
+ mode={id,sess};
+ try{
+  if(id==='A'){
+   el=new Audio(wavURL);el.loop=true;watchEl();
+   el.play().catch(e=>log('A 播放被拒絕：'+e.message));
+  }else{
+   ctx=new (window.AudioContext||window.webkitAudioContext)();
+   ctx.onstatechange=()=>log('AudioContext 狀態：'+ctx.state);
+   const master=ctx.createGain();master.gain.value=0.9;
+   panS=panner();setPos(panS,-8,0,0);panS.connect(master);
+   panC=panner();setPos(panC,9,0,-2);panC.connect(master);
+   loopSrc(streamBuf,panS);loopSrc(cricketBuf,panC);applySeat();
+   if(id==='B'){master.connect(ctx.destination)}
+   else{const d=ctx.createMediaStreamDestination();master.connect(d);el=new Audio();el.srcObject=d.stream;watchEl();el.play().catch(e=>log('C 播放被拒絕：'+e.message))}
+   ctx.resume();
+  }
+ }catch(e){log('啟動失敗：'+e.message);setStatus('<b>啟動失敗</b>：'+esc(e.message));return}
+ mediaSession('溪邊（測試 '+id+'）');
+ startAt=Date.now();hid=null;
+ log('開始 '+id+'，音訊類型 '+sess);
+ renderModes();$('#stop').disabled=false;
+ timer=setInterval(tick,1000);tick();
+}
+function watchEl(){['play','pause','stalled','waiting'].forEach(ev=>el.addEventListener(ev,()=>log('audio 元素：'+ev)))}
+function stop(silent){
+ clearInterval(timer);
+ if(el){el.pause();el.srcObject=null;el.removeAttribute('src');el=null}
+ if(ctx){ctx.close();ctx=null}
+ if(mode&&!silent)log('停止 '+mode.id);
+ mode=null;renderModes();$('#stop').disabled=true;$('#resume').hidden=true;
+ if(!silent)setStatus('已停止。選一種方式再開始。');
+}
+function resumeAll(){if(ctx)ctx.resume();if(el)el.play().catch(()=>{});$('#resume').hidden=true;log('手動恢復播放')}
+const progress=()=>ctx?ctx.currentTime:(el?el.currentTime:0);
+function tick(){
+ if(!mode)return;
+ const up=Math.round((Date.now()-startAt)/1000);
+ const st=ctx?ctx.state:(el&&!el.paused?'播放中':'暫停');
+ setStatus(`正在測 <b>${mode.id}</b>　已經過 ${up} 秒　狀態：${esc(st)}　聲音進度 ${progress().toFixed(1)} 秒`);
+}
+
+/* ---------- 離開與回來 ---------- */
+document.addEventListener('visibilitychange',()=>{
+ if(!mode)return;
+ if(document.hidden){
+  hid={t:Date.now(),p:progress(),dur:el&&isFinite(el.duration)?el.duration:0};
+  log('離開畫面（鎖屏或切 App）');
+ }else if(hid){
+  const away=(Date.now()-hid.t)/1000;
+  let played=progress()-hid.p;
+  if(mode.id==='A'&&played<0&&hid.dur)played+=hid.dur;
+  log(`回到畫面，離開 ${away.toFixed(1)} 秒，期間聲音前進 ${Math.max(0,played).toFixed(1)} 秒`);
+  if(away>=5){
+   const r=Math.max(0,played)/away;
+   const verdict=r>=0.85?'持續播放':r>=0.15?'中途被停':'一離開就停';
+   const note=mode.id==='A'&&away>55?'（離開超過 55 秒，A 的量測可能不準）':'';
+   results.unshift({mode:mode.id,sess:mode.sess,away:away.toFixed(0),played:Math.max(0,played).toFixed(0),verdict:verdict+note,ok:r>=0.85,ear:''});
+   renderRows();
+  }
+  hid=null;
+  const paused=(ctx&&ctx.state!=='running')||(el&&el.paused);
+  if(paused){$('#resume').hidden=false;log('聲音目前沒在播，可以按「恢復播放」')}
+ }
+});
+
+/* ---------- 畫面 ---------- */
+function renderModes(){
+ $('#modes').innerHTML=MODES.map(m=>`<div class="mode${mode&&mode.id===m.id?' on':''}"><div><h3>${m.name}</h3><p>${m.desc}</p></div><button class="pri" data-m="${m.id}" ${streamBuf?'':'disabled'}>${mode&&mode.id===m.id?'重新開始':'開始'}</button></div>`).join('');
+}
+function renderRows(){
+ if(!results.length)return;
+ $('#rows').innerHTML=results.map((r,i)=>`<tr><td>${r.mode}</td><td>${esc(r.sess)}</td><td class="n">${r.away} 秒</td><td class="n">${r.played} 秒</td><td class="${r.ok?'v-ok':'v-bad'}">${esc(r.verdict)}</td><td><div class="ear">${['一直有聲音','中途斷了','完全沒聲音'].map(e=>`<button data-r="${i}" data-e="${e}" class="${r.ear===e?'sel':''}">${e}</button>`).join('')}</div></td></tr>`).join('');
+}
+function envInfo(){
+ let inFrame=false;try{inFrame=window.self!==window.top}catch(e){inFrame=true}
+ const rows=[
+  ['裝置與瀏覽器',navigator.userAgent],
+  ['是否在嵌入框裡',inFrame?'是（結果僅供參考，正式產品會是獨立網頁）':'否'],
+  ['加到主畫面開啟',navigator.standalone?'是':'否'],
+  ['audioSession',('audioSession' in navigator)?'支援':'不支援'],
+  ['Media Session（鎖屏控制）',('mediaSession' in navigator)?'支援':'不支援']
+ ];
+ $('#env').innerHTML=rows.map(r=>`<p><b>${r[0]}</b>：${esc(r[1])}</p>`).join('');
+ $('#sessNote').textContent=('audioSession' in navigator)?'這台裝置支援，可以勾和不勾各測一次。':'這台裝置不支援，這個選項不會有作用。';
+ if(!('audioSession' in navigator))$('#sess').disabled=true;
+ return rows;
+}
+function summary(){
+ const env=envInfo().map(r=>r[0]+'：'+r[1]).join('\n');
+ const rs=results.slice().reverse().map(r=>`${r.mode}｜${r.sess}｜離開 ${r.away} 秒｜進度 ${r.played} 秒｜${r.verdict}｜耳朵：${r.ear||'未填'}`).join('\n')||'（沒有結果）';
+ return '鎖屏聲音測試結果\n'+env+'\n\n'+rs;
+}
+
+$('#modes').addEventListener('click',e=>{const b=e.target.closest('button[data-m]');if(b)start(b.dataset.m)});
+$('#rows').addEventListener('click',e=>{const b=e.target.closest('button[data-e]');if(!b)return;results[+b.dataset.r].ear=b.dataset.e;renderRows()});
+$('#stop').addEventListener('click',()=>stop(false));
+$('#resume').addEventListener('click',resumeAll);
+$('#pos').addEventListener('input',drawSeat);
+$('#copy').addEventListener('click',async()=>{
+ const t=summary();
+ try{await navigator.clipboard.writeText(t);$('#copy').textContent='已複製'}
+ catch(e){const box=$('#copyBox');box.hidden=false;box.value=t;box.select();$('#copy').textContent='請長按下方文字複製'}
+ setTimeout(()=>$('#copy').textContent='複製結果',2500);
+});
+
+envInfo();renderModes();drawSeat();
+setTimeout(()=>{
+ try{
+  streamBuf=makeStream(60);cricketBuf=makeCricket(6);wavURL=wav(streamBuf);
+  setStatus('聲音準備好了。選一種方式按「開始」。');renderModes();log('聲音產生完成');
+ }catch(e){setStatus('<b>聲音產生失敗</b>：'+esc(e.message))}
+},50);
+}
+</script>
+</body>
+</html>
