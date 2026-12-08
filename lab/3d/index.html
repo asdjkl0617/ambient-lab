@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3D 光影測試</title>
+<meta name="claude:search" content="低多邊形 3D 溪谷的光影效能測試頁。以低解析度算圖再放大，可切換清晨、白天、黃昏、深夜，切換第三人稱與坐下視角，開關露營燈、螢火蟲、影子與霧，並顯示每秒格數與忙碌比例。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE 安靜的試映室，讓畫面自己說話
+   IDEA 一扇看出去的窗：上面是溪谷，下面是調光台
+   PICTURE 即時算出的低多邊形溪谷，可以轉頭、坐下
+   COLOUR 深苔綠為底，露營燈的暖橘為重點
+   TYPE Noto Sans TC，數字用等寬 */
+:root{color-scheme:dark;--bg:#111611;--card:#1a221b;--line:#2c3a2d;--ink:#e6ece4;--mute:#9db09f;--acc:#f2b45c;--acc-ink:#1a1306}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:980px;margin:0 auto;padding:clamp(16px,3vw,32px) max(4vw,12px) 56px}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.1;margin:0 0 6px}
+h2{font-size:18px;margin:26px 0 10px}
+p{margin:6px 0}.mute{color:var(--mute);font-size:14px}
+button{font:inherit;font-size:15px;min-height:44px;padding:6px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{background:var(--acc);color:var(--acc-ink);border-color:var(--acc);font-weight:700}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.win{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#000;aspect-ratio:16/9}
+#cv{display:block;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges;touch-action:none;cursor:grab}
+.hint{position:absolute;left:10px;bottom:8px;font-size:12px;color:#fff;opacity:.75;text-shadow:0 1px 2px #000;pointer-events:none}
+#err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:20px;text-align:center;background:#1a221b}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.stat b{display:block;font:700 clamp(18px,4vw,26px)/1.2 ui-monospace,Menlo,monospace;color:var(--acc)}
+.stat span{font-size:13px;color:var(--mute)}
+@media(max-width:520px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<h1>3D 光影測試</h1>
+<p class="mute">低多邊形溪谷，用低解析度算圖再放大。在畫面上拖曳可以轉動視角，雙指或滾輪可以拉遠拉近。</p>
+<div class="win"><canvas id="cv" aria-label="低多邊形 3D 溪谷，一個人坐在溪邊的野餐墊上，旁邊有一盞露營燈"></canvas><div class="hint" id="hint">拖曳轉動視角</div><div id="err">這台裝置的瀏覽器無法啟動 3D 繪圖（WebGL）。請換 Safari 或 Chrome 最新版再試。</div></div>
+<div class="stats">
+<div class="stat"><b id="sFps">0</b><span>實際每秒格數</span></div>
+<div class="stat"><b id="sMs">0</b><span>每格耗時（毫秒）</span></div>
+<div class="stat"><b id="sBusy">0%</b><span>忙碌比例</span></div>
+<div class="stat"><b id="sRes">-</b><span>內部解析度</span></div>
+</div>
+<p class="mute">每格耗時只算得到處理器的部分，顯示卡的工作另外跑，所以手機實際的熱度是最準的指標。<span id="sInfo"></span></p>
+
+<style>
+.grp{margin-top:14px}.grp h3{font-size:14px;color:var(--mute);font-weight:400;margin:0 0 6px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+</style>
+<div class="grp"><h3>鏡頭</h3><div class="row" id="gCam"></div></div>
+<div class="grp"><h3>時段</h3><div class="row" id="gTime"></div></div>
+<div class="grp"><h3>效果（可以一個一個關掉，看差多少）</h3><div class="row" id="gFx"></div></div>
+<div class="grp"><h3>每秒格數（坐著的時候打算用 12）</h3><div class="row" id="gFps"></div></div>
+<div class="grp"><h3>內部解析度（「原生」等於一般 3D 網頁的畫法）</h3><div class="row" id="gRes"></div></div>
+
+<style>
+.res{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+.res th,.res td{text-align:start;padding:7px 6px;border-bottom:1px solid var(--line)}
+.res td.n{text-align:end;white-space:nowrap;font-family:ui-monospace,Menlo,monospace}
+#copyBox{width:100%;min-height:110px;font:13px ui-monospace,Menlo,monospace;margin-top:8px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px}
+ol{padding-inline-start:22px}li{margin:5px 0}
+</style>
+<h2>記錄結果</h2>
+<p class="mute">每換一組設定，放著不要碰，等數字穩定 5 秒左右再按「記下這組」。</p>
+<div class="row"><button id="rec">記下這組</button><button id="copy">複製結果</button></div>
+<table class="res"><thead><tr><th>時段</th><th>鏡頭</th><th>解析度</th><th>目標</th><th class="n">實際</th><th class="n">毫秒</th><th class="n">忙碌</th></tr></thead><tbody id="rows"><tr><td colspan="7" class="mute">還沒有紀錄。</td></tr></tbody></table>
+<textarea id="copyBox" hidden readonly></textarea>
+
+<h2>建議的測試方式</h2>
+<ol>
+<li>先用預設（深夜、第三人稱、12 格、480×270）轉一轉視角，再放著不動記一筆。</li>
+<li>切到「坐下視角」，記一筆。</li>
+<li>換成 60 格記一筆；再把解析度切到「原生」記一筆，比較忙碌比例差多少。</li>
+<li>四個時段都切一遍，看看哪個時段最好看，哪裡怪怪的。</li>
+<li>回到預設設定，讓手機開著這頁 10 分鐘，摸摸看背面熱不熱。</li>
+<li>按「複製結果」，連同你對畫面的感想一起貼回對話。</li>
+</ol>
+<p class="mute">轉動視角時，畫面會暫時提高到每秒 30 格，放開 1.5 秒後再降回來，這樣拖曳起來才順。<span id="note"></span></p>
+<p class="mute">3D 引擎：three.js（MIT 授權）。</p>
+</div>
+
+<script type="importmap">{"imports":{"three":"./three.module.min.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+{
+const $=s=>document.querySelector(s);
+const cv=$('#cv');
+let renderer;
+try{renderer=new THREE.WebGLRenderer({canvas:cv,antialias:false,powerPreference:'low-power'})}catch(e){$('#err').style.display='flex';throw e}
+renderer.setPixelRatio(1);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.BasicShadowMap;
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(55,16/9,.1,400);
+let seed=11;const rnd=()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const SM=THREE.MathUtils.smoothstep,LP=THREE.MathUtils.lerp;
+
+/* ---------- 地形 ---------- */
+const xs=z=>Math.sin(z*.06)*6+Math.sin(z*.017)*4;
+function hAt(x,z){const d=Math.abs(x-xs(z));
+ const hills=Math.sin(x*.08+1)*Math.cos(z*.07)*1.2+Math.sin(x*.21+z*.13)*.45+Math.cos(z*.11-x*.05)*.6;
+ return LP(-.9,hills*.8+.4+Math.max(0,d-16)*.45,SM(d,3.2,6.5))}
+{
+ let g=new THREE.PlaneGeometry(120,150,64,80);g.rotateX(-Math.PI/2);
+ const p=g.attributes.position;for(let i=0;i<p.count;i++)p.setY(i,hAt(p.getX(i),p.getZ(i)));
+ g=g.toNonIndexed();g.computeVertexNormals();
+ const pos=g.attributes.position,nor=g.attributes.normal,col=new Float32Array(pos.count*3),c=new THREE.Color();
+ for(let i=0;i<pos.count;i+=3){const x=(pos.getX(i)+pos.getX(i+1)+pos.getX(i+2))/3,z=(pos.getZ(i)+pos.getZ(i+1)+pos.getZ(i+2))/3,d=Math.abs(x-xs(z)),ny=nor.getY(i);
+  if(d<3.8)c.setHex(0xb3a682);else if(ny<.82)c.setHex(0x7b7d78);else c.setHex(0x5f8f45).lerp(new THREE.Color(0x86ad5a),rnd()*.6);
+  c.multiplyScalar(.93+rnd()*.12);for(let k=0;k<3;k++)c.toArray(col,(i+k)*3)}
+ g.setAttribute('color',new THREE.BufferAttribute(col,3));
+ const m=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true}));m.receiveShadow=true;scene.add(m);
+}
+/* ---------- 溪水 ---------- */
+const water=(()=>{const g=new THREE.PlaneGeometry(7.6,150,6,100);g.rotateX(-Math.PI/2);const p=g.attributes.position;
+ for(let i=0;i<p.count;i++){p.setX(i,p.getX(i)+xs(p.getZ(i)));p.setY(i,-.42)}
+ const m=new THREE.Mesh(g,new THREE.MeshPhongMaterial({color:0x3d7fa0,specular:0x4a6a7a,shininess:40,flatShading:true,transparent:true,opacity:.92}));
+ m.receiveShadow=true;scene.add(m);m.userData.base=Float32Array.from(p.array);return m})();
+/* ---------- 遠山 ---------- */
+{const mat=new THREE.MeshLambertMaterial({color:0x5f6f8f,flatShading:true});
+ for(let i=0;i<16;i++){const a=i/16*Math.PI*2+rnd()*.2,r=80+rnd()*18,h=16+rnd()*16,m=new THREE.Mesh(new THREE.ConeGeometry(18+rnd()*12,h,5),mat);m.position.set(Math.sin(a)*r,h/2-3,Math.cos(a)*r);m.rotation.y=rnd()*3;scene.add(m)}}
+/* ---------- 角色與露營燈 ---------- */
+const zc=8,ME=new THREE.Vector3(xs(zc)+5.4,0,zc);ME.y=hAt(ME.x,ME.z);
+const me=new THREE.Group();me.position.copy(ME);me.rotation.y=-Math.PI/2;scene.add(me);
+const box=(w,h,d,color,x,y,z,basic)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),basic?new THREE.MeshBasicMaterial({color}):new THREE.MeshLambertMaterial({color}));m.position.set(x,y,z);m.castShadow=!basic;me.add(m);return m};
+{const c=document.createElement('canvas');c.width=c.height=8;const x=c.getContext('2d');for(let i=0;i<8;i++)for(let j=0;j<8;j++){x.fillStyle=(i+j)%2?'#f3efe6':'#c9483f';x.fillRect(i,j,1,1)}
+ const tex=new THREE.CanvasTexture(c);tex.magFilter=THREE.NearestFilter;tex.colorSpace=THREE.SRGBColorSpace;
+ const mat=new THREE.Mesh(new THREE.BoxGeometry(1.7,.03,1.2),new THREE.MeshLambertMaterial({map:tex}));mat.position.y=.03;mat.receiveShadow=true;me.add(mat)}
+box(.14,.12,.55,0x3b4a6b,-.1,.1,.32);box(.14,.12,.55,0x3b4a6b,.1,.1,.32);box(.36,.16,.26,0x3b4a6b,0,.13,0);
+box(.38,.45,.24,0xe0705a,0,.42,0);box(.1,.36,.1,0xe0705a,-.25,.42,.06);box(.1,.36,.1,0xe0705a,.25,.42,.06);
+box(.28,.28,.28,0xf1c7a0,0,.8,0);box(.3,.1,.3,0x3a2a20,0,.97,0);box(.3,.22,.08,0x3a2a20,0,.84,-.12);
+box(.16,.24,.16,0x2a2622,.78,.15,.35);const flame=box(.09,.13,.09,0xffd890,.78,.17,.35,true);
+const lamp=new THREE.PointLight(0xffa04a,0,13,2);lamp.position.set(.78,.38,.35);me.add(lamp);
+const glowTex=(()=>{const c=document.createElement('canvas');c.width=c.height=32;const x=c.getContext('2d'),g=x.createRadialGradient(16,16,0,16,16,16);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.35,'rgba(255,255,255,.35)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,32,32);return new THREE.CanvasTexture(c)})();
+const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xffa050,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));halo.position.set(.78,.3,.35);halo.scale.set(1.8,1.8,1);me.add(halo);
+/* ---------- 樹與石頭（同一種形狀一次畫完） ---------- */
+const spots=[];for(let i=0;i<600&&spots.length<150;i++){const x=(rnd()-.5)*100,z=(rnd()-.5)*120;if(Math.abs(x-xs(z))<7.5||ME.distanceTo(new THREE.Vector3(x,ME.y,z))<7)continue;spots.push([x,z,rnd()])}
+const pines=spots.filter(s=>s[2]<.65),rounds=spots.filter(s=>s[2]>=.65);
+const leaf=new THREE.MeshLambertMaterial({flatShading:true}),bark=new THREE.MeshLambertMaterial({color:0x5a4030,flatShading:true});
+const cones=new THREE.InstancedMesh(new THREE.ConeGeometry(1,1,6),leaf,pines.length*2),trunks=new THREE.InstancedMesh(new THREE.CylinderGeometry(.12,.16,1,5),bark,spots.length);
+const balls=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,0),leaf,rounds.length);
+const o=new THREE.Object3D(),tc=new THREE.Color();let ci=0,ti=0;
+for(const[x,z]of pines){const y=hAt(x,z),s=1.6+rnd()*1.6;o.rotation.set(0,rnd()*3,0);
+ o.position.set(x,y+.4*s,z);o.scale.set(1,.8*s,1);o.updateMatrix();trunks.setMatrixAt(ti++,o.matrix);
+ for(let k=0;k<2;k++){o.position.set(x,y+(1.2+k*.9)*s,z);o.scale.set((1.1-k*.35)*s*.55,1.5*s*.7,(1.1-k*.35)*s*.55);o.updateMatrix();cones.setMatrixAt(ci,o.matrix);cones.setColorAt(ci++,tc.setHex(0x2f5a3c).multiplyScalar(.85+rnd()*.3))}}
+rounds.forEach(([x,z],i)=>{const y=hAt(x,z),s=1.1+rnd()*.9;o.rotation.set(rnd(),rnd(),rnd());
+ o.position.set(x,y+.6*s,z);o.scale.set(1,1.2*s,1);o.updateMatrix();trunks.setMatrixAt(ti++,o.matrix);
+ o.position.set(x,y+1.7*s,z);o.scale.set(s,s*.9,s);o.updateMatrix();balls.setMatrixAt(i,o.matrix);balls.setColorAt(i,tc.setHex(0x4a7d3c).multiplyScalar(.85+rnd()*.35))});
+const rocks=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1,0),new THREE.MeshLambertMaterial({color:0x8a8c90,flatShading:true}),40);
+for(let i=0;i<40;i++){let z=(rnd()-.5)*110,x=xs(z)+(rnd()<.5?-1:1)*(3+rnd()*6),s=.2+rnd()*.6;if(Math.hypot(x-ME.x,z-ME.z)<6){z+=14;x=xs(z)-4}o.position.set(x,hAt(x,z)+s*.2,z);o.rotation.set(rnd()*3,rnd()*3,0);o.scale.set(s*1.4,s*.7,s);o.updateMatrix();rocks.setMatrixAt(i,o.matrix)}
+for(const m of[cones,trunks,balls,rocks]){m.castShadow=true;m.receiveShadow=true;scene.add(m)}
+/* ---------- 天空、星星、月亮、螢火蟲 ---------- */
+const skyG=new THREE.SphereGeometry(200,16,12),skyC=new Float32Array(skyG.attributes.position.count*3);skyG.setAttribute('color',new THREE.BufferAttribute(skyC,3));
+const sky=new THREE.Mesh(skyG,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.BackSide,fog:false,depthWrite:false}));sky.renderOrder=-1;scene.add(sky);
+const starG=new THREE.BufferGeometry(),sp=[];for(let i=0;i<300;i++){const a=rnd()*Math.PI*2,e=.15+rnd()*1.3;sp.push(Math.cos(a)*Math.cos(e)*190,Math.sin(e)*190,Math.sin(a)*Math.cos(e)*190)}
+starG.setAttribute('position',new THREE.Float32BufferAttribute(sp,3));
+const stars=new THREE.Points(starG,new THREE.PointsMaterial({color:0xffffff,size:1.5,sizeAttenuation:false,transparent:true,fog:false,depthWrite:false}));sky.add(stars);
+const moon=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xf4f1dc,fog:false,transparent:true,depthWrite:false}));moon.scale.set(22,22,1);sky.add(moon);
+const FN=36,ffG=new THREE.BufferGeometry(),ffP=new Float32Array(FN*3),ffC=new Float32Array(FN*3),ffD=[];
+for(let i=0;i<FN;i++){const a=rnd()*Math.PI*2,r=2+rnd()*16,x=ME.x+Math.cos(a)*r,z=ME.z+Math.sin(a)*r;ffD.push({x,z,y:hAt(x,z)+.5+rnd()*1.8,ph:rnd()*9,sp:.3+rnd()*.5})}
+ffG.setAttribute('position',new THREE.BufferAttribute(ffP,3));ffG.setAttribute('color',new THREE.BufferAttribute(ffC,3));
+const flies=new THREE.Points(ffG,new THREE.PointsMaterial({size:.35,map:glowTex,vertexColors:true,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false}));scene.add(flies);
+/* ---------- 燈光 ---------- */
+const hemi=new THREE.HemisphereLight(0xffffff,0x334422,1);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xffffff,1);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
+Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22,near:1,far:120});sun.shadow.bias=-.004;sun.shadow.normalBias=.06;scene.add(sun,sun.target);
+scene.fog=new THREE.Fog(0,10,80);
+
+/* ---------- 時段 ---------- */
+const C=h=>new THREE.Color(h),V=(x,y,z)=>new THREE.Vector3(x,y,z).normalize();
+const PRESET={
+ dawn:{name:'清晨',top:C(0x5d6fb0),bot:C(0xf6c1a0),fog:C(0xe2c8c8),near:8,far:62,sunC:C(0xffc49a),sunI:1.6,dir:V(-.9,.25,-.3),hS:C(0xb8c4f0),hG:C(0x3a4030),hI:.9,star:.2,moon:0,lamp:.35,ff:0},
+ day:{name:'白天',top:C(0x5fa8e6),bot:C(0xd2ecf6),fog:C(0xcfe3ee),near:30,far:130,sunC:C(0xfff4e0),sunI:2.4,dir:V(.3,1,.4),hS:C(0xd8ecff),hG:C(0x4a5a3a),hI:1.1,star:0,moon:0,lamp:0,ff:0},
+ dusk:{name:'黃昏',top:C(0x3a3478),bot:C(0xf5955a),fog:C(0xb88a95),near:16,far:85,sunC:C(0xff9a55),sunI:1.8,dir:V(.9,.22,-.2),hS:C(0x8a7ab8),hG:C(0x2a2420),hI:.75,star:.2,moon:0,lamp:.6,ff:.6},
+ night:{name:'深夜',top:C(0x070b1f),bot:C(0x1c2850),fog:C(0x141d38),near:14,far:70,sunC:C(0x8fa6ff),sunI:.45,dir:V(-.4,.8,-.5),hS:C(0x2a3a70),hG:C(0x0e1410),hI:.55,star:1,moon:1,lamp:1,ff:1}
+};
+const clone=p=>{const r={};for(const k in p)r[k]=p[k]&&p[k].clone?p[k].clone():p[k];return r};
+let P=clone(PRESET.night),from=null,to=PRESET.night,tStart=0,timeKey='night',skyDirty=true;
+function blend(){if(!from)return;const k=Math.min(1,(performance.now()-tStart)/2000),e=k*k*(3-2*k);
+ for(const key in to){const a=from[key],b=to[key];if(typeof b==='number')P[key]=LP(a,b,e);else if(b.isColor)P[key].lerpColors(a,b,e);else if(b.isVector3)P[key].lerpVectors(a,b,e).normalize()}
+ skyDirty=true;if(k>=1)from=null}
+function applyTime(){
+ if(skyDirty){const p=skyG.attributes.position,c=new THREE.Color();for(let i=0;i<p.count;i++){c.lerpColors(P.bot,P.top,SM(p.getY(i)/200,-.05,.6));c.toArray(skyC,i*3)}skyG.attributes.color.needsUpdate=true;skyDirty=false}
+ scene.fog.color.copy(P.fog);scene.fog.near=fx.fog?P.near:1e4;scene.fog.far=fx.fog?P.far:2e4;
+ sun.color.copy(P.sunC);sun.intensity=P.sunI;sun.position.copy(ME).addScaledVector(P.dir,40);sun.target.position.copy(ME);
+ hemi.color.copy(P.hS);hemi.groundColor.copy(P.hG);hemi.intensity=P.hI;
+ stars.material.opacity=P.star;stars.visible=P.star>.01;moon.material.opacity=P.moon;moon.visible=P.moon>.01;moon.position.set(-60,110,-120);
+}
+const fx={lamp:true,ff:true,shadow:true,fog:true};
+
+/* ---------- 鏡頭 ---------- */
+const cam={mode:'third',yaw:Math.PI/2+.5,pT:.6,pS:-.08,dist:5},HEAD=new THREE.Vector3(),look=new THREE.Vector3(),wantPos=new THREE.Vector3(),wantLook=new THREE.Vector3();
+let camInit=false,lastInteract=-1e9;
+function camTargets(){me.localToWorld(HEAD.set(0,.82,.1));
+ if(cam.mode==='third'){const cp=Math.cos(cam.pT);wantPos.set(Math.sin(cam.yaw)*cp,Math.sin(cam.pT),Math.cos(cam.yaw)*cp).multiplyScalar(cam.dist).add(HEAD);
+  const gy=hAt(wantPos.x,wantPos.z)+.5;if(wantPos.y<gy)wantPos.y=gy;wantLook.copy(HEAD)}
+ else{wantPos.copy(HEAD);const cp=Math.cos(cam.pS);wantLook.set(-Math.sin(cam.yaw)*cp,Math.sin(cam.pS),-Math.cos(cam.yaw)*cp).add(HEAD)}}
+function updateCam(dt){camTargets();if(!camInit){camera.position.copy(wantPos);look.copy(wantLook);camInit=true}
+ const k=1-Math.exp(-dt*7);camera.position.lerp(wantPos,k);look.lerp(wantLook,k);camera.lookAt(look)}
+const ptrs=new Map();let pinch=0;
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);lastInteract=performance.now();$('#hint').style.display='none'});
+cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;const[px,py]=ptrs.get(e.pointerId),dx=e.clientX-px,dy=e.clientY-py;ptrs.set(e.pointerId,[e.clientX,e.clientY]);lastInteract=performance.now();
+ if(ptrs.size===2){const[a,b]=[...ptrs.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)cam.dist=THREE.MathUtils.clamp(cam.dist*pinch/d,2.5,14);pinch=d;return}
+ cam.yaw-=dx*.008;if(cam.mode==='third')cam.pT=THREE.MathUtils.clamp(cam.pT+dy*.006,.05,1.2);else cam.pS=THREE.MathUtils.clamp(cam.pS-dy*.006,-.8,.6)});
+const up=e=>{ptrs.delete(e.pointerId);pinch=0};cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+cv.addEventListener('wheel',e=>{e.preventDefault();lastInteract=performance.now();cam.dist=THREE.MathUtils.clamp(cam.dist*(1+e.deltaY*.001),2.5,14)},{passive:false});
+
+/* ---------- 解析度與迴圈 ---------- */
+const RES={'320':[320,180],'480':[480,270],'960':[960,540],native:null};
+let resKey='480',targetFps=12;
+function setRes(){let w,h;if(RES[resKey])[w,h]=RES[resKey];else{w=Math.round(cv.clientWidth*devicePixelRatio);h=Math.round(w*9/16)}
+ renderer.setSize(w,h,false);$('#sRes').textContent=w+'×'+h}
+addEventListener('resize',()=>{if(resKey==='native')setRes()});
+let last=0,frames=0,msSum=0,statT=0,fpsNow=0,msNow=0,paused=false;
+function frame(now){requestAnimationFrame(frame);if(paused)return;
+ const fps=now-lastInteract<1500?Math.max(targetFps,30):targetFps;if(now-last<1000/fps-2)return;
+ const dt=Math.min(.25,(now-(last||now))/1000),t=now/1000;last=now;const t0=performance.now();
+ blend();applyTime();
+ const lk=fx.lamp?P.lamp:0,fl=.92+.08*Math.sin(t*13)*Math.sin(t*7.3);lamp.intensity=30*lk*fl;halo.material.opacity=.55*lk*fl;halo.visible=lk>.02;flame.material.color.setHex(fx.lamp?0xffd890:0x5a4a30);
+ sun.castShadow=fx.shadow;
+ const wp=water.geometry.attributes.position,wb=water.userData.base;for(let i=0;i<wp.count;i++){const x=wb[i*3],z=wb[i*3+2];wp.array[i*3+1]=-.42+Math.sin(z*1.3+t*2.2+x*.8)*.045}wp.needsUpdate=true;
+ flies.visible=fx.ff&&P.ff>.02;if(flies.visible)ffD.forEach((f,i)=>{const b=Math.max(0,Math.sin(t*1.3+f.ph*3))**2*P.ff;ffP[i*3]=f.x+Math.sin(t*f.sp+f.ph)*1.2;ffP[i*3+1]=f.y+Math.cos(t*f.sp*.7+f.ph)*.4;ffP[i*3+2]=f.z+Math.cos(t*f.sp+f.ph)*1.2;ffC[i*3]=.75*b;ffC[i*3+1]=b;ffC[i*3+2]=.45*b});
+ ffG.attributes.position.needsUpdate=true;ffG.attributes.color.needsUpdate=true;
+ updateCam(dt);sky.position.copy(camera.position);
+ renderer.render(scene,camera);msSum+=performance.now()-t0;frames++;
+ if(now-statT>=1000){fpsNow=frames*1000/(now-statT);msNow=msSum/frames;frames=0;msSum=0;statT=now;
+  $('#sFps').textContent=fpsNow.toFixed(0);$('#sMs').textContent=msNow.toFixed(2);$('#sBusy').textContent=(msNow*fpsNow/10).toFixed(1)+'%';
+  $('#sInfo').textContent=` 目前每格 ${renderer.info.render.calls} 次繪製、${(renderer.info.render.triangles/1000).toFixed(1)}k 個三角形。`}}
+
+/* ---------- 控制 ---------- */
+function group(el,items,isOn,onClick){const draw=()=>{$(el).innerHTML=items.map(([k,l])=>`<button data-k="${k}" aria-pressed="${isOn(k)}">${l}</button>`).join('')};
+ $(el).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;onClick(b.dataset.k);draw()});draw()}
+const CAMN={third:'第三人稱',sit:'坐下視角'};
+group('#gCam',Object.entries(CAMN),k=>k===cam.mode,k=>{cam.mode=k;lastInteract=performance.now()});
+group('#gTime',Object.entries(PRESET).map(([k,v])=>[k,v.name]),k=>k===timeKey,k=>{timeKey=k;from=clone(P);to=PRESET[k];tStart=performance.now()});
+group('#gFx',[['lamp','露營燈'],['ff','螢火蟲'],['shadow','影子'],['fog','霧']],k=>fx[k],k=>{fx[k]=!fx[k]});
+group('#gFps',[['12','12 格'],['30','30 格'],['60','60 格']],k=>+k===targetFps,k=>{targetFps=+k});
+group('#gRes',[['320','320×180'],['480','480×270'],['960','960×540'],['native','原生']],k=>k===resKey,k=>{resKey=k;setRes()});
+const rec=[];
+$('#rec').addEventListener('click',()=>{rec.push({time:PRESET[timeKey].name,cam:CAMN[cam.mode],res:$('#sRes').textContent,target:targetFps,fps:fpsNow.toFixed(0),ms:msNow.toFixed(2),busy:(msNow*fpsNow/10).toFixed(1)+'%',off:Object.keys(fx).filter(k=>!fx[k]).join('、')});
+ $('#rows').innerHTML=rec.map(r=>`<tr><td>${r.time}</td><td>${r.cam}</td><td>${r.res}</td><td>${r.target} 格</td><td class="n">${r.fps}</td><td class="n">${r.ms}</td><td class="n">${r.busy}</td></tr>`).join('')});
+$('#copy').addEventListener('click',async()=>{
+ const gl=renderer.getContext(),dbg=gl.getExtension('WEBGL_debug_renderer_info'),gpu=dbg?gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):'未知';
+ const txt='3D 光影測試結果\n裝置：'+navigator.userAgent+'\n顯示晶片：'+gpu+'\n螢幕：'+screen.width+'×'+screen.height+' @'+devicePixelRatio+'x\n\n'+(rec.map(r=>`${r.time}｜${r.cam}｜${r.res}｜目標 ${r.target}｜實際 ${r.fps}｜${r.ms} ms｜忙碌 ${r.busy}${r.off?'｜關掉：'+r.off:''}`).join('\n')||'（沒有紀錄）');
+ try{await navigator.clipboard.writeText(txt);$('#copy').textContent='已複製'}catch(e){const b=$('#copyBox');b.hidden=false;b.value=txt;b.select();$('#copy').textContent='請長按下方文字複製'}
+ setTimeout(()=>$('#copy').textContent='複製結果',2500)});
+let pauses=0;
+document.addEventListener('visibilitychange',()=>{paused=document.hidden;if(paused){pauses++;$('#note').textContent=` 離開畫面時會完全停止繪圖（已暫停 ${pauses} 次）。`}else{last=0;statT=performance.now();frames=0;msSum=0}});
+setRes();requestAnimationFrame(t=>{statT=t;frame(t)});
+window.__pe={cam,set:(k)=>{timeKey=k;P=clone(PRESET[k]);from=null;skyDirty=true}};
+}
+</script>
+</body>
+</html>
